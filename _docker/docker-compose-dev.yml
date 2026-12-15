@@ -1,0 +1,67 @@
+# Copyright (c) 2025 Ekkodale GmbH. All rights reserved.
+#
+# This file is part of the gaeco platform system.
+#
+# Use of this file is governed by the terms of the license
+# in LICENSE.md at the root of this repository.
+# Unauthorized copying, modification, distribution, or use of this file,
+# via any medium, is strictly prohibited except as expressly permitted
+# under that license.
+
+# Just the two databases, for working on the service itself.
+#
+#   docker compose -f docker-compose-dev.yml up -d
+#   dotnet run --project ../Server/Api
+#
+# Deliberately not the same file as docker-compose.yml: no Traefik, no external networks, no Kafka,
+# no Keycloak, and fixed ports on localhost. The service starts without any of them - the
+# consumers retry quietly in the background - and appsettings.Development.json seeds enough example
+# data to ask a real question.
+#
+# Named volumes rather than bind mounts, so `docker compose -f docker-compose-dev.yml down -v`
+# genuinely resets everything.
+
+name: mcp-dev
+
+services:
+  mcp-postgres:
+    # At least 15: security_invoker is what makes row level security apply under the generated views.
+    image: postgres:18
+    ports:
+      - "55432:5432"
+    environment:
+      POSTGRES_USER: mcp
+      POSTGRES_PASSWORD: mcp
+      POSTGRES_DB: mcp
+    volumes:
+      # The parent, not .../data: from 18 on the image keeps its data in /var/lib/postgresql/18/docker.
+      - mcp-dev-postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-q", "-U", "mcp", "-d", "mcp"]
+      interval: 5m
+      timeout: 5s
+      retries: 3
+      start_period: 5m
+      start_interval: 2s
+
+  mcp-arcadedb:
+    image: arcadedata/arcadedb:26.12.1
+    user: "0:0"
+    ports:
+      - "52480:2480"
+    environment:
+      ARCADEDB_OPTS_MEMORY: "-Xms128m -Xmx1g -XX:SoftMaxHeapSize=384m -XX:ZUncommitDelay=60"
+      JAVA_OPTS: "-Darcadedb.server.rootPassword=mcpdev12345 -Darcadedb.server.defaultDatabases=McpServiceGraph[root:mcpdev12345:admin]"
+    volumes:
+      - mcp-dev-arcadedb:/home/arcadedb/databases
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:2480/api/v1/ready || exit 1"]
+      interval: 5m
+      timeout: 5s
+      retries: 3
+      start_period: 5m
+      start_interval: 2s
+
+volumes:
+  mcp-dev-postgres:
+  mcp-dev-arcadedb:

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copy this file to _docker/nuget.config and paste a GitHub token with
+  read:packages into ClearTextPassword. docker-compose.override.yml mounts that file
+  as the "nugetconfig" build secret; ../nuget.config.example is the separate copy a local
+  `dotnet restore` reads. Keep the two in step.
+
+  nuget.config is git-ignored on purpose. CI does not use this file: the pipelines mount the
+  real config as a Docker build secret, declared as "id=nugetconfig" on the restore step in
+  the Dockerfiles.
+-->
+<configuration>
+  <packageSources>
+    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" protocolVersion="3" />
+    <add key="gaeco" value="https://nuget.pkg.github.com/gaeco-ekkodale/index.json" />
+  </packageSources>
+	<packageSourceCredentials>
+		<gaeco>
+			<add key="Username" value="YOUR_GITHUB_USER" />
+			<add key="ClearTextPassword" value="REPLACE_WITH_A_GITHUB_TOKEN" />
+		</gaeco>
+	</packageSourceCredentials>
+  <!--
+    Package source mapping: the repository uses Central Package Management, which wants every
+    package to come from exactly one feed (NU1507). The in-house packages come from the gaeco feed,
+    everything else from nuget.org. A new in-house package needs its own pattern here.
+  -->
+  <packageSourceMapping>
+    <packageSource key="nuget.org">
+      <package pattern="*" />
+    </packageSource>
+    <packageSource key="gaeco">
+      <package pattern="Gaeco.*" />
+      <package pattern="Guideline.*" />
+      <package pattern="Messaging.*" />
+    </packageSource>
+  </packageSourceMapping>
+</configuration>

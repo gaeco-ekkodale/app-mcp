@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <!-- The access rights: consumer, projection tables and checkpoint, all in McpDbContext. -->
+    <PackageReference Include="Gaeco.Access.Projection" />
+    <!-- The graph as the state topics of the use cases hold it: consumer, projection tables and
+         checkpoint, all in McpDbContext. -->
+    <PackageReference Include="Gaeco.Graph.Projection" />
+    <!-- The guidelines: consumer, projection tables and checkpoint, all in McpDbContext. -->
+    <PackageReference Include="Gaeco.Guideline.Projection" />
+    <!-- The ontologies: consumer, projection tables and checkpoint, all in McpDbContext. -->
+    <PackageReference Include="Gaeco.Ontology.Projection" />
+    <!-- The use case names: consumer, projection table and checkpoint, all in McpDbContext. -->
+    <PackageReference Include="Gaeco.UseCase.Projection" />
+    <PackageReference Include="Microsoft.Extensions.Http" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Tools">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Options" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Domain\Domain.csproj" />
+  </ItemGroup>
+
+</Project>

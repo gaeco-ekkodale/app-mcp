@@ -1,0 +1,78 @@
+<Project>
+
+  <!-- Central Package Management: every package version of this repository, for the service under
+       Server/ and the Nuke build under build/ alike. A PackageReference names the package only. -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <!-- Lets a PackageVersion below lift a vulnerable transitive dependency without a direct reference. -->
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+    <!-- Gaeco.Pipelines.Build is referenced as 1.*: every repo builds with the newest 1.x. -->
+    <CentralPackageFloatingVersionsEnabled>true</CentralPackageFloatingVersionsEnabled>
+  </PropertyGroup>
+
+  <!-- Service -->
+  <ItemGroup>
+    <PackageVersion Include="Confluent.Kafka" Version="2.16.0" />
+    <PackageVersion Include="FastEndpoints" Version="9.0.0" />
+    <!-- In-house. The projection of the AccessService's Kafka contract (Gaeco.Access.Contracts): consumer,
+         tables and checkpoint in this service's database. -->
+    <PackageVersion Include="Gaeco.Access.Projection" Version="[0.9.5-dev.5]" />
+    <!-- In-house. The projection of the use cases' graph state topics (Gaeco.Graph.Contracts): consumer, tables
+         and checkpoint in this service's database. -->
+    <PackageVersion Include="Gaeco.Graph.Projection" Version="[0.9.5-dev.3]" />
+    <!-- In-house. The projection of the GuidelineService's Kafka contract (Gaeco.Guideline.Contracts): consumer,
+         tables and checkpoint in this service's database. -->
+    <PackageVersion Include="Gaeco.Guideline.Projection" Version="[0.9.5-dev.3]" />
+    <!-- In-house. The projection of the OntologyService's Kafka contract (Gaeco.Ontology.Contracts): consumer,
+         tables and checkpoint in this service's database. -->
+    <PackageVersion Include="Gaeco.Ontology.Projection" Version="[0.9.5-dev.3]" />
+    <!-- In-house. The projection of the UseCaseService's Kafka contract (Gaeco.UseCase.Contracts): consumer,
+         table and checkpoint in this service's database. -->
+    <PackageVersion Include="Gaeco.UseCase.Projection" Version="[0.9.5-dev.3]" />
+    <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Tools" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Http" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Options" Version="10.0.16" />
+    <!-- Pinned on purpose. The MCP specification and its C# SDK still move; an unattended minor
+         bump would change the wire behaviour of the endpoint. -->
+    <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
+    <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
+    <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.22.0" />
+    <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.22.0" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.21.0" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="1.21.0" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="1.21.0" />
+    <PackageVersion Include="Serilog" Version="4.4.2" />
+    <PackageVersion Include="Serilog.Extensions.Logging" Version="10.0.0" />
+    <PackageVersion Include="Serilog.Sinks.File" Version="8.0.0" />
+  </ItemGroup>
+
+  <!-- Transitive pins: patched versions of packages that only arrive transitively with known advisories. -->
+  <ItemGroup>
+    <!-- via Microsoft.AspNetCore.Authentication.JwtBearer -->
+    <PackageVersion Include="System.IdentityModel.Tokens.Jwt" Version="8.25.0" />
+    <!-- via Microsoft.IdentityModel.Tokens (GHSA-jhxf-6qff-p2jg) -->
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+  </ItemGroup>
+
+  <!-- Tests -->
+  <ItemGroup>
+    <PackageVersion Include="coverlet.collector" Version="10.1.1" />
+    <PackageVersion Include="coverlet.msbuild" Version="10.1.1" />
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+    <PackageVersion Include="NSubstitute" Version="6.2.0" />
+    <PackageVersion Include="Shouldly" Version="4.3.0" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
+    <PackageVersion Include="xunit.v3" Version="4.0.4" />
+  </ItemGroup>
+
+  <ItemGroup Label="Build (Nuke)">
+    <!-- Shared build of the gaeco repos; brings NUKE and the patched transitive versions. -->
+    <PackageVersion Include="Gaeco.Pipelines.Build" Version="1.*" />
+  </ItemGroup>
+
+</Project>

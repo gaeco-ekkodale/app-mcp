@@ -1,0 +1,169 @@
+# Copyright (c) 2025 Ekkodale GmbH. All rights reserved.
+#
+# This file is part of the gaeco platform system.
+#
+# Use of this file is governed by the terms of the license
+# in LICENSE.md at the root of this repository.
+# Unauthorized copying, modification, distribution, or use of this file,
+# via any medium, is strictly prohibited except as expressly permitted
+# under that license.
+
+services:
+  # At least 15: security_invoker views arrived in 15, and they are what makes the row level
+  # security apply underneath the generated views. On 14 the service refuses to start rather than
+  # answering questions with data the caller may not see. The platform runs 18.
+  mcp-postgres:
+    image: postgres:18
+    restart: unless-stopped
+    # Above the default 100, because every live conversation pins one reader connection (capped by
+    # Query:MaxSessions in appsettings.json) and the ingest, the schema queries and the migrations
+    # connect beside them. The cap plus this ceiling have to leave room for each other.
+    command: -c max_connections=200
+    environment:
+      POSTGRES_PASSWORD: ${MCP_POSTGRES_PASSWORD}
+      POSTGRES_USER: McpService
+      POSTGRES_DB: McpServiceDB
+    volumes:
+      # Long "type: bind" form so `docker compose config --no-path-resolution` keeps
+      # the ${VOLUME_BASE_PATH} source intact (short form gets mis-typed as a volume).
+      - type: bind
+        source: ${VOLUME_BASE_PATH}/mcp/postgres/
+        # The parent, not .../data: from 18 on the image keeps its data in a versioned
+        # subdirectory (/var/lib/postgresql/18/docker), so a major upgrade can sit beside it.
+        target: /var/lib/postgresql
+    networks:
+      - internal
+    healthcheck:
+      # Every check starts a process in the container: often while starting, rarely once healthy.
+      test: ["CMD", "pg_isready", "-q", "-h", "127.0.0.1", "-d", "McpServiceDB", "-U", "McpService"]
+      interval: 5m
+      timeout: 5s
+      retries: 3
+      start_period: 5m
+      start_interval: 2s
+
+  mcp-arcadedb:
+    image: arcadedata/arcadedb:26.12.1
+    restart: unless-stopped
+    user: "0:0"
+    environment:
+      # Without a limit the image takes 75 % of the host RAM as heap, and ZGC grows the heap to the
+      # limit before it collects and keeps it. The soft limit makes ZGC collect early and give memory
+      # back after a minute; the hard limit leaves room for reading a large graph at once.
+      ARCADEDB_OPTS_MEMORY: "-Xms128m -Xmx1g -XX:SoftMaxHeapSize=384m -XX:ZUncommitDelay=60"
+      # No Gremlin plugin: traversals here are written in Cypher, which ArcadeDB accepts over the
+      # HTTP API on 2480. The Gremlin server port would only be a second way in.
+      JAVA_OPTS: "-Darcadedb.server.rootPassword=${MCP_ARCADEDB_PASSWORD} -Darcadedb.server.defaultDatabases=McpServiceGraph[McpService:${MCP_ARCADEDB_PASSWORD}:admin]"
+    volumes:
+      - type: bind
+        source: ${VOLUME_BASE_PATH}/mcp/arcadedb/databases
+        target: /home/arcadedb/databases
+    networks:
+      - internal
+    healthcheck:
+      # Every check starts a process in the container: often while starting, rarely once healthy.
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:2480/api/v1/ready || exit 1"]
+      interval: 5m
+      timeout: 5s
+      retries: 3
+      start_period: 5m
+      start_interval: 2s
+
+  mcp-server:
+    image: ${IMAGE_BASE_PATH}/mcp-server:${MCP_SERVER_TAG}
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      # Memory, the same settings as the InstanceService. Workstation GC: a third less memory at the
+      # same throughput.
+      DOTNET_gcServer: 0
+      # Compacts sooner rather than growing the heap.
+      DOTNET_GCConserveMemory: 5
+      # A safety net: the GC heap stays below 768 MB. Intermediate results live in Postgres temp
+      # tables, not in this process.
+      DOTNET_GCHeapHardLimit: "0x30000000"
+      # No instrumented code for profile-guided optimization, which the service does not need.
+      DOTNET_TieredPGO: 0
+      # Two malloc arenas instead of eight per core: librdkafka's threads leave freed memory in each.
+      MALLOC_ARENA_MAX: 2
+
+      # Two logins into the same database. The owner runs the ingest and the migrations; the reader
+      # runs every tool call and is the one the row level security policies name. They must not be
+      # swapped - pointing the tools at the owner switches the whole rights model off silently.
+      Postgres__Host: mcp-postgres
+      Postgres__Port: 5432
+      Postgres__Database: McpServiceDB
+      Postgres__User: McpService
+      Postgres__Password: ${MCP_POSTGRES_PASSWORD}
+      Postgres__ReaderPassword: ${MCP_POSTGRES_READER_PASSWORD}
+
+      ArcadeDb__Host: mcp-arcadedb
+      ArcadeDb__Port: 2480
+      ArcadeDb__UseSsl: "false"
+      ArcadeDb__Database: McpServiceGraph
+      ArcadeDb__User: McpService
+      ArcadeDb__Password: ${MCP_ARCADEDB_PASSWORD}
+
+      # The client app-mcp: the Kafka login and the audience of the tokens this service accepts. The
+      # platform host sets its secret on the client (label app.client.secret).
+      KEYCLOAK_CLIENT_ID: app-mcp
+      KEYCLOAK_CLIENT_SECRET: ${KEYCLOAK_CLIENT_SECRET}
+
+      # Kafka with SASL/OAUTHBEARER as the client. Topics and consumer groups are fixed in code; the
+      # state topics of the use cases assigned to the client are read through Gaeco.Graph.Projection.
+      Kafka__Address: ${KAFKA_ADDRESS}
+      Kafka__TokenEndpoint: ${KEYCLOAK_URL}/realms/${KEYCLOAK_REALM}/protocol/openid-connect/token
+
+      # ServerUrl is how this service reaches Keycloak; Authority is the issuer in the tokens
+      # that arrive and the address published to clients. Behind a container network those are not
+      # the same string, and swapping them breaks the login in a way that looks like Keycloak's
+      # fault.
+      Keycloak__ServerUrl: https://${KEYCLOAK_SERVER_HOSTNAME}
+      Keycloak__Authority: https://${KEYCLOAK_SERVER_HOSTNAME}/realms/${KEYCLOAK_REALM}
+      Keycloak__Realm: ${KEYCLOAK_REALM}
+
+      # The address a client actually reaches, not the container it lands in. It goes into the
+      # protected resource metadata and the WWW-Authenticate header, which is how an external
+      # client discovers where to authenticate.
+      Mcp__PublicUrl: https://mcp.${DOMAIN}
+
+      # Query limits (Query__*): appsettings.json.
+
+      OpenTelemetry__OtlpEndpoint: ${OTLP_ENDPOINT}
+    networks:
+      - internal
+      - gaeco-network
+      - traefik-proxy
+    depends_on:
+      mcp-postgres:
+        condition: service_healthy
+      mcp-arcadedb:
+        condition: service_healthy
+    healthcheck:
+      # Every check starts a process in the container: often while starting, rarely once healthy.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/80 && echo -e 'GET /health HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && cat <&3 | grep -q '200 OK'"]
+      interval: 5m
+      timeout: 5s
+      retries: 3
+      start_period: 5m
+      start_interval: 2s
+    labels:
+      # The client app-mcp with Kafka access; it reads, so it needs no inbox.
+      - "app.client=app-mcp"
+      - "app.client.secret=${KEYCLOAK_CLIENT_SECRET}"
+      - "app.client.kafka=true"
+      - "traefik.enable=true"
+      - "traefik.docker.network=traefik-proxy"
+      - "traefik.http.routers.${STACK_NAME}-server.rule=Host(`mcp.${DOMAIN}`)"
+      - "traefik.http.routers.${STACK_NAME}-server.entrypoints=https"
+      - "traefik.http.routers.${STACK_NAME}-server.tls.certresolver=letsencrypt"
+      - "traefik.http.services.${STACK_NAME}-server.loadbalancer.server.port=80"
+
+networks:
+  internal:
+  gaeco-network:
+    name: ${ENVIRONMENT_NETWORK}
+    external: true
+  traefik-proxy:
+    name: ${TRAEFIK_NETWORK}
+    external: true

@@ -1,0 +1,20 @@
+bin/
+obj/
+out/
+output/
+TestResults/
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+logs/
+volumes/
+.nuke/temp/
+*.zip
+
+# Carries credentials. _docker/.env.example is the one that is committed.
+_docker/.env
+
+# NuGet feed credentials for the local image build. Copy _docker/nuget.config.example and paste your own token.
+_docker/nuget.config

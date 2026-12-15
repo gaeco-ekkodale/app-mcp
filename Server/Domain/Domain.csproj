@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The model and the rules over it. No infrastructure and no packages: what this project knows
+       has to hold whether the data sits in Postgres, in ArcadeDB, or in a test fixture. -->
+
+</Project>

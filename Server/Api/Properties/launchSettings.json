@@ -1,0 +1,25 @@
+{
+  "profiles": {
+    "Api": {
+      "commandName": "Project",
+      "launchBrowser": false,
+      "applicationUrl": "http://localhost:8080",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "Mcp__PublicUrl": "http://localhost:8080",
+        "Development__BypassAuthentication": "true",
+        "Development__Subject": "developer",
+        "Development__UserGroupIds__0": "11111111-2222-3333-4444-555555555555"
+      }
+    },
+    "Api (with Keycloak)": {
+      "commandName": "Project",
+      "launchBrowser": false,
+      "applicationUrl": "http://localhost:8080",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "Mcp__PublicUrl": "http://localhost:8080"
+      }
+    }
+  }
+}

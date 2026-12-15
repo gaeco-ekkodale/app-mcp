@@ -1,0 +1,57 @@
+# Copyright (c) 2025 Ekkodale GmbH. All rights reserved.
+#
+# This file is part of the gaeco platform system.
+#
+# Use of this file is governed by the terms of the license
+# in LICENSE.md at the root of this repository.
+# Unauthorized copying, modification, distribution, or use of this file,
+# via any medium, is strictly prohibited except as expressly permitted
+# under that license.
+
+# Local deltas on top of docker-compose.yml: published host ports, http URLs and
+# build-from-source. Run locally:
+#   docker compose -f docker-compose.yml -f docker-compose.override.yml up
+name: mcp-service
+services:
+  mcp-postgres:
+    restart: "no"
+    ports:
+      - "127.0.0.1:5816:5432"
+
+  mcp-arcadedb:
+    restart: "no"
+    ports:
+      - "127.0.0.1:2481:2480"
+      - "127.0.0.1:2425:2424"
+
+  mcp-server:
+    build:
+      # The repository root, because the package versions live in its Directory.Packages.props.
+      context: ..
+      dockerfile: Server/Api/Dockerfile
+      secrets:
+        - nugetconfig
+    restart: "no"
+    ports:
+      - "127.0.0.1:5029:80"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      # Container to container for the signing keys; localhost for the issuer, because
+      # that is the address the person actually logged in through.
+      Keycloak__ServerUrl: ${KEYCLOAK_URL}
+      Keycloak__Authority: http://${KEYCLOAK_SERVER_HOSTNAME}/realms/${KEYCLOAK_REALM}
+      # Locally the client reaches the server on a published port rather than through Traefik, and
+      # the protected resource metadata has to name that address or the OAuth discovery loop sends
+      # the client somewhere it cannot reach.
+      Mcp__PublicUrl: http://localhost:5029
+
+secrets:
+  nugetconfig:
+    # The NuGet config next to this file, holding the credentials for the private Azure feed.
+    # Git-ignored, so create it from nuget.config.example once per clone.
+    #
+    # It used to point at ../../_docker/docker-compose-files/nuget.config, which only resolves
+    # when this repository sits inside the Gaeco one - in any other clone `compose build` failed
+    # before it ever started. CI is not affected: the pipeline builds through Nuke with
+    # Dockerfile_Pipe and never reads this section.
+    file: ./nuget.config
