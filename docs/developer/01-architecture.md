@@ -114,6 +114,5 @@ Server/
   Api.Tests/
   Infrastructure.Tests/
 _docker/            compose, env schema, manifest: the AppOrchestrator package; demo check
-_pipeline/          pr, integration, release and deploy on the shared templates of tools-pipelines
-build/              NUKE build on Gaeco.Pipelines.Build
+build/, _pipeline/  CI build, not part of the public repository
 ```

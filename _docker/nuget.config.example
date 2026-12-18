@@ -2,11 +2,11 @@
 <!--
   Copy this file to _docker/nuget.config and paste a GitHub token with
   read:packages into ClearTextPassword. docker-compose.override.yml mounts that file
-  as the "nugetconfig" build secret; ../nuget.config.example is the separate copy a local
-  `dotnet restore` reads. Keep the two in step.
+  as the "nugetconfig" build secret; a local `dotnet restore` reads it with
+  `--configfile _docker/nuget.config`.
 
-  nuget.config is git-ignored on purpose. CI does not use this file: the pipelines mount the
-  real config as a Docker build secret, declared as "id=nugetconfig" on the restore step in
+  nuget.config is git-ignored on purpose. The CI build does not use this file: it mounts its
+  own config as the same build secret, declared as "id=nugetconfig" on the restore step in
   the Dockerfiles.
 -->
 <configuration>

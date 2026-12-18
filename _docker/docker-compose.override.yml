@@ -47,11 +47,6 @@ services:
 
 secrets:
   nugetconfig:
-    # The NuGet config next to this file, holding the credentials for the private Azure feed.
-    # Git-ignored, so create it from nuget.config.example once per clone.
-    #
-    # It used to point at ../../_docker/docker-compose-files/nuget.config, which only resolves
-    # when this repository sits inside the Gaeco one - in any other clone `compose build` failed
-    # before it ever started. CI is not affected: the pipeline builds through Nuke with
-    # Dockerfile_Pipe and never reads this section.
+    # The NuGet config next to this file, with the credentials for the gaeco feed (GitHub Packages).
+    # Git-ignored: create it from nuget.config.example. The CI build does not read it.
     file: ./nuget.config

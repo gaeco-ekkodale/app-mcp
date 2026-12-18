@@ -24,8 +24,9 @@ namespace Gaeco.Mcp.Infrastructure;
 /// right that keeps working is the one kind of staleness this service must not have, so the rebuild
 /// is not deferred.
 /// <para/>
-/// The rebuild covers the classification for every group of the use case. It is the unit the
-/// rebuild already works in for guideline events, and one classification of one use case is small.
+/// The rebuild covers the classification for every group of the use case, the unit it works in for
+/// guideline events too. A first load brings every classification of a use case in one batch; the
+/// repository splits that into statements of a bounded size.
 /// </remarks>
 public class VisiblePropertyRebuildHandler(ICatalogRepository catalog) : IAccessProjectionHandler
 {

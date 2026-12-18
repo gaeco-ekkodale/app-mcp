@@ -99,7 +99,8 @@ public interface ICatalogRepository
     /// <para/>
     /// A right is resolved against every guideline that defines its classification, by the
     /// property identifier. Joins the caller's transaction if there is one, as inside the access
-    /// projection's handler; otherwise runs in its own.
+    /// projection's handler; otherwise runs in its own. Writes only rows that change, in statements
+    /// small enough for the command timeout.
     /// </remarks>
     /// <param name="useCaseId">The use case to rebuild.</param>
     /// <param name="classificationIdentifiers">
@@ -107,7 +108,7 @@ public interface ICatalogRepository
     /// classifications, while a use case may have rights on hundreds of thousands of properties.
     /// </param>
     /// <param name="cancellationToken">Cancellation.</param>
-    /// <returns>How many rows were written.</returns>
+    /// <returns>How many rows were inserted or changed.</returns>
     Task<int> RebuildVisiblePropertiesAsync(
         Guid useCaseId,
         IReadOnlyCollection<string>? classificationIdentifiers = null,

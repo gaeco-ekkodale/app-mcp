@@ -57,6 +57,10 @@ Next to a running gaeco platform (network `gaeco-local`), from the repository ro
 | `start.bat nobuild` | mode 1 with the tags in `_docker/.env` |
 | `start.bat demo` | checks the demo data: waits until `query_graph` finds the demo building (`_docker/demo/seed.py`) |
 
+`start.bat demo` takes the stack's values from the `.env` of the gaeco repository and the helper
+`gaeco_demo` from its `demodata/lib`: set `GAECO_EXT_DIR` to the gaeco repository (default `../gaeco`,
+then `../gaeco-ext`).
+
 The channel picks the images of mode 1: `1` latest-dev, `2` latest-test, `3` latest, `4` the tags
 in `_docker/.env`. Missing arguments are asked for; the clean start deletes the Postgres and ArcadeDB
 data below `VOLUME_BASE_PATH`. `start.bat` creates a missing `_docker/.env` from `.env.example`; the
@@ -65,7 +69,7 @@ The server listens on `http://localhost:5029/mcp`. Connect Claude Code with
 `claude mcp add --transport http gaeco http://localhost:5029/mcp`
 (login: [docs/developer/07-keycloak.md](docs/developer/07-keycloak.md)).
 
-The NUKE build, as the pipelines run it: `./build.ps1 ServerCI`.
+The CI build (`build/`, `_pipeline/`) is not part of the public repository.
 
 ## Documentation
 

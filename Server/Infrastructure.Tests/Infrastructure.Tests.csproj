@@ -6,8 +6,8 @@
     <!-- xunit v3 test projects are executables. -->
     <OutputType>Exe</OutputType>
     <!-- xunit.v3 4.x turns on Microsoft.Testing.Platform, which the .NET 10 SDK refuses to run through
-         the VSTest-based `dotnet test`. Stay on VSTest (xunit.runner.visualstudio): the Nuke ServerTest
-         target relies on its trx logger and on coverlet.msbuild for the Sonar coverage. -->
+         the VSTest-based `dotnet test`. Stay on VSTest (xunit.runner.visualstudio): the CI build
+         relies on its trx logger and on coverlet.msbuild for the coverage report. -->
     <IsTestingPlatformApplication>false</IsTestingPlatformApplication>
   </PropertyGroup>
 

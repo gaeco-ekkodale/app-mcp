@@ -667,42 +667,135 @@ public class CatalogRepository(
     private static Task CommitOwnAsync(IDbContextTransaction? transaction, CancellationToken cancellationToken) =>
         transaction?.CommitAsync(cancellationToken) ?? Task.CompletedTask;
 
+    /// <summary>
+    /// How many guideline entries one statement of a rebuild resolves at most. Each entry is a row
+    /// per group with rights on it, and a whole IFC use case in one statement outlasts the command
+    /// timeout on a loaded host.
+    /// </summary>
+    private const int RebuildEntriesPerStatement = 5_000;
+
+    /// <summary>How long a rebuild waits for the other consumer's rebuild of the same use case.</summary>
+    private static readonly TimeSpan LockWaitTimeout = TimeSpan.FromMinutes(15);
+
     /// <inheritdoc />
     public async Task<int> RebuildVisiblePropertiesAsync(
         Guid useCaseId,
         IReadOnlyCollection<string>? classificationIdentifiers = null,
         CancellationToken cancellationToken = default)
     {
-        // One statement for both forms: everything, or only the named classifications. An empty
-        // array is not "everything" - a caller handing over no classifications rebuilds nothing.
-        var all = classificationIdentifiers is null;
-        var only = classificationIdentifiers?.ToArray() ?? [];
-
-        if (!all && only.Length == 0)
+        // An empty array is not "everything": a caller handing over no classifications rebuilds
+        // nothing.
+        if (classificationIdentifiers is { Count: 0 })
             return 0;
 
         await using var transaction = await OwnTransactionAsync(cancellationToken);
 
-        // Taken before the delete, released by the commit. Two consumers rebuild this table: the
-        // guideline one when a classification changes, the access projection on every right that
-        // moves - and both for the same use case, at the same time, under read committed. The
-        // second DELETE then does not see the rows the first has just inserted and inserts them
-        // again, which fails on the primary key and takes the whole message down with it.
+        // Taken before the first write, released by the commit. Two consumers rebuild this table:
+        // the guideline one when a classification changes, the access projection on every right
+        // that moves - and both for the same use case, at the same time, under read committed.
+        // Without the lock both insert the same missing rows, which fails on the primary key and
+        // takes the whole message down with it.
         //
         // The lock is on the use case rather than the table: two use cases rebuilding at once do
         // not touch the same rows, and making them wait for each other would serialise an ingest
         // that has no reason to be serial.
-        await context.Database.ExecuteSqlAsync(
-            $"SELECT pg_advisory_xact_lock(hashtext('visible_property'), hashtext({useCaseId}::text))",
-            cancellationToken);
+        //
+        // The other consumer may hold the lock for a whole first load, which takes minutes. Waiting
+        // for it is not work, so the wait gets its own timeout instead of the command timeout.
+        var commandTimeout = context.Database.GetCommandTimeout();
+        context.Database.SetCommandTimeout(LockWaitTimeout);
 
-        await context.Database.ExecuteSqlAsync(
-            $"""
-             DELETE FROM visible_property
-              WHERE use_case_id = {useCaseId}
-                AND ({all} OR classification_identifier = ANY({only}))
-             """, cancellationToken);
+        try
+        {
+            await context.Database.ExecuteSqlAsync(
+                $"SELECT pg_advisory_xact_lock(hashtext('visible_property'), hashtext({useCaseId}::text))",
+                cancellationToken);
+        }
+        finally
+        {
+            context.Database.SetCommandTimeout(commandTimeout);
+        }
 
+        // Everything is every classification with rights in the use case, and every one that
+        // still has resolved rows, so rights withdrawn since are deleted too.
+        var classifications = classificationIdentifiers?.ToArray()
+            ?? await context.Database
+                .SqlQuery<string>(
+                    $"""
+                     SELECT classification_identifier COLLATE "default" AS "Value"
+                       FROM gaeco_access_classification_rights
+                      WHERE use_case_id = {useCaseId}
+                     UNION
+                     SELECT classification_identifier
+                       FROM visible_classification
+                      WHERE use_case_id = {useCaseId}
+                     """)
+                .ToArrayAsync(cancellationToken);
+
+        var entries = await context.Database
+            .SqlQuery<ClassificationEntries>(
+                $"""
+                 SELECT classification_identifier AS "Identifier", count(*)::int AS "Entries"
+                   FROM guideline_entry
+                  WHERE classification_identifier = ANY({classifications})
+                  GROUP BY classification_identifier
+                 """)
+            .ToDictionaryAsync(e => e.Identifier, e => e.Entries, StringComparer.Ordinal, cancellationToken);
+
+        var written = 0;
+
+        foreach (var chunk in ChunkByEntries(classifications, entries))
+            written += await RebuildVisiblePropertiesChunkAsync(useCaseId, chunk, cancellationToken);
+
+        await CommitOwnAsync(transaction, cancellationToken);
+
+        logger.LogInformation(
+            "Use case {UseCaseId}: {Count} visible properties written across {Classes} classifications.",
+            useCaseId, written, classifications.Length);
+
+        return written;
+    }
+
+    /// <summary>
+    /// Splits classifications into groups of at most <see cref="RebuildEntriesPerStatement"/>
+    /// guideline entries. A classification larger than that is a group of its own.
+    /// </summary>
+    private static IEnumerable<string[]> ChunkByEntries(
+        IEnumerable<string> classifications,
+        IReadOnlyDictionary<string, int> entries)
+    {
+        var chunk = new List<string>();
+        var size = 0;
+
+        foreach (var classification in classifications)
+        {
+            // A classification without entries still counts: its stale rows are deleted.
+            var count = Math.Max(1, entries.GetValueOrDefault(classification));
+
+            if (chunk.Count > 0 && size + count > RebuildEntriesPerStatement)
+            {
+                yield return [.. chunk];
+                chunk.Clear();
+                size = 0;
+            }
+
+            chunk.Add(classification);
+            size += count;
+        }
+
+        if (chunk.Count > 0)
+            yield return [.. chunk];
+    }
+
+    /// <summary>
+    /// Brings the resolved rights of some classifications of a use case up to date in one statement,
+    /// writing only rows that change.
+    /// </summary>
+    private async Task<int> RebuildVisiblePropertiesChunkAsync(
+        Guid useCaseId,
+        string[] classifications,
+        CancellationToken cancellationToken)
+    {
         // The join resolves a right through every guideline that defines its classification, by
         // the property identifier - see GuidelineEntry. The projection keeps the rights of one use
         // case, group and classification as one jsonb object, property identifier to right.
@@ -718,45 +811,51 @@ public class CatalogRepository(
         // what the AccessService said. The grouping also folds two guidelines defining the same
         // classification into one row. The projection keeps only known rights; the filter stays
         // so a right of a newer contract can never turn into a grant.
+        //
+        // Rows that stay as they are are neither deleted nor updated: a rebuild after a guideline
+        // upload touches only what changed, and the table does not bloat.
         var (read, write) = (AccessRights.Read, AccessRights.Write);
         var (readValue, writeValue) = ((int)PropertyRight.Read, (int)PropertyRight.Write);
 
-        var inserted = await context.Database.ExecuteSqlAsync(
+        return await context.Database.ExecuteSqlAsync(
             $"""
+             WITH resolved AS (
+                  SELECT cr.user_group_id,
+                         cr.use_case_id,
+                         g.classification_identifier,
+                         g.property_identifier,
+                         MIN(CASE cr.properties ->> g.property_identifier
+                             WHEN {write} THEN {writeValue} ELSE {readValue} END) AS access_right
+                    FROM gaeco_access_classification_rights cr
+                    JOIN guideline_entry g
+                      ON g.classification_identifier = cr.classification_identifier COLLATE "default"
+                   WHERE cr.use_case_id = {useCaseId}
+                     AND cr.classification_identifier = ANY({classifications})
+                     AND cr.properties ->> g.property_identifier IN ({read}, {write})
+                   GROUP BY cr.user_group_id, cr.use_case_id,
+                            g.classification_identifier, g.property_identifier),
+             withdrawn AS (
+                  DELETE FROM visible_property v
+                   WHERE v.use_case_id = {useCaseId}
+                     AND v.classification_identifier = ANY({classifications})
+                     AND NOT EXISTS (
+                         SELECT 1 FROM resolved r
+                          WHERE r.user_group_id = v.user_group_id
+                            AND r.classification_identifier = v.classification_identifier
+                            AND r.property_identifier = v.property_identifier))
              INSERT INTO visible_property
                (user_group_id, use_case_id, classification_identifier, property_identifier, access_right)
-             SELECT cr.user_group_id,
-                    cr.use_case_id,
-                    g.classification_identifier,
-                    g.property_identifier,
-                    MIN(CASE cr.properties ->> g.property_identifier
-                        WHEN {write} THEN {writeValue} ELSE {readValue} END)
-               FROM gaeco_access_classification_rights cr
-               JOIN guideline_entry g
-                 ON g.classification_identifier = cr.classification_identifier COLLATE "default"
-              WHERE cr.use_case_id = {useCaseId}
-                AND cr.properties ->> g.property_identifier IN ({read}, {write})
-                AND ({all} OR cr.classification_identifier = ANY({only}))
-              GROUP BY cr.user_group_id, cr.use_case_id,
-                       g.classification_identifier, g.property_identifier
+             SELECT user_group_id, use_case_id, classification_identifier, property_identifier, access_right
+               FROM resolved
              ON CONFLICT (user_group_id, use_case_id, classification_identifier, property_identifier)
              DO UPDATE SET access_right = EXCLUDED.access_right
+              WHERE visible_property.access_right <> EXCLUDED.access_right
              """, cancellationToken);
+    }
 
-        await CommitOwnAsync(transaction, cancellationToken);
-
-        if (all)
-        {
-            logger.LogInformation(
-                "Use case {UseCaseId}: {Count} visible properties.", useCaseId, inserted);
-        }
-        else
-        {
-            logger.LogDebug(
-                "Use case {UseCaseId}: {Count} visible properties across {Classes} classifications.",
-                useCaseId, inserted, only.Length);
-        }
-
-        return inserted;
+    private sealed class ClassificationEntries
+    {
+        public string Identifier { get; init; } = string.Empty;
+        public int Entries { get; init; }
     }
 }

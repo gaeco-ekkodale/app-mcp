@@ -1,7 +1,7 @@
 <Project>
 
   <!-- Central Package Management: every package version of this repository, for the service under
-       Server/ and the Nuke build under build/ alike. A PackageReference names the package only. -->
+       Server/ and the CI build under build/ alike. A PackageReference names the package only. -->
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     <!-- Lets a PackageVersion below lift a vulnerable transitive dependency without a direct reference. -->
@@ -16,19 +16,19 @@
     <PackageVersion Include="FastEndpoints" Version="9.0.0" />
     <!-- In-house. The projection of the AccessService's Kafka contract (Gaeco.Access.Contracts): consumer,
          tables and checkpoint in this service's database. -->
-    <PackageVersion Include="Gaeco.Access.Projection" Version="[0.9.5-dev.5]" />
+    <PackageVersion Include="Gaeco.Access.Projection" Version="[0.9.5]" />
     <!-- In-house. The projection of the use cases' graph state topics (Gaeco.Graph.Contracts): consumer, tables
          and checkpoint in this service's database. -->
-    <PackageVersion Include="Gaeco.Graph.Projection" Version="[0.9.5-dev.3]" />
+    <PackageVersion Include="Gaeco.Graph.Projection" Version="[0.9.5]" />
     <!-- In-house. The projection of the GuidelineService's Kafka contract (Gaeco.Guideline.Contracts): consumer,
          tables and checkpoint in this service's database. -->
-    <PackageVersion Include="Gaeco.Guideline.Projection" Version="[0.9.5-dev.3]" />
+    <PackageVersion Include="Gaeco.Guideline.Projection" Version="[0.9.5]" />
     <!-- In-house. The projection of the OntologyService's Kafka contract (Gaeco.Ontology.Contracts): consumer,
          tables and checkpoint in this service's database. -->
-    <PackageVersion Include="Gaeco.Ontology.Projection" Version="[0.9.5-dev.3]" />
+    <PackageVersion Include="Gaeco.Ontology.Projection" Version="[0.9.5]" />
     <!-- In-house. The projection of the UseCaseService's Kafka contract (Gaeco.UseCase.Contracts): consumer,
          table and checkpoint in this service's database. -->
-    <PackageVersion Include="Gaeco.UseCase.Projection" Version="[0.9.5-dev.3]" />
+    <PackageVersion Include="Gaeco.UseCase.Projection" Version="[0.9.5]" />
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.16" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="10.0.16" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16" />
@@ -71,7 +71,7 @@
   </ItemGroup>
 
   <ItemGroup Label="Build (Nuke)">
-    <!-- Shared build of the gaeco repos; brings NUKE and the patched transitive versions. -->
+    <!-- Shared CI build of the gaeco repos (build/, not part of the public repository). -->
     <PackageVersion Include="Gaeco.Pipelines.Build" Version="1.*" />
   </ItemGroup>
 

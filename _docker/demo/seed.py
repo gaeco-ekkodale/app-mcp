@@ -8,12 +8,12 @@
 # via any medium, is strictly prohibited except as expressly permitted
 # under that license.
 
-"""Demo check of the MCP service: the ekkodale Headquarter, asked for the way an MCP client asks.
+"""Demo check of the MCP service: the demo building (Medical Clinic), asked for the way an MCP client asks.
 
-Run by start.bat demo (and Gaeco start-all.bat) after the core demo seed of gaeco-ext. The service writes
+Run by start.bat demo after the core demo seed of the gaeco repository. The service writes
 nothing and has no data of its own; this seed writes nothing either. As the realm's admin user (a token with
 the audience app-mcp) it opens an MCP session, chooses the demo use case by its id with list_use_cases (the tool
-takes the id) and waits until query_graph finds the HQ and its neighbours, i.e. the service has read the demo
+takes the id) and waits until query_graph finds the building and its neighbours, i.e. the service has read the demo
 graph from Kafka.
 """
 import json
@@ -64,7 +64,7 @@ class Session:
 
 def main():
     admin = g.Admin(["core-use-case", "app-mcp"])
-    hq = g.demo_building_id()
+    building = g.demo_building_id()
     use_case = g.use_case_id(admin)
 
     def opened():
@@ -82,15 +82,15 @@ def main():
 
     def found():
         failed, answer = session.tool("query_graph", {
-            "cypher": f"MATCH (a:Node {{Id: '{hq}'}})-[]-(b:Node) RETURN DISTINCT b.Id"})
+            "cypher": f"MATCH (a:Node {{Id: '{building}'}})-[]-(b:Node) RETURN DISTINCT b.Id"})
         if failed:
             return "wait", f"query_graph: {str(answer)[:200]}"
         result = json.loads(answer) if isinstance(answer, str) else answer
         classes = sorted({row[1].replace("#", "/").rsplit("/", 1)[-1] for row in result.get("rows", [])})
-        return classes if "Address" in classes else ("wait", f"{g.HQ_BUILDING} not read from Kafka yet")
+        return classes if "Address" in classes else ("wait", f"{g.DEMO_BUILDING} not read from Kafka yet")
 
-    classes = g.wait_until(f"{g.HQ_BUILDING} in the MCP service", found)
-    g.log(f"MCP: query_graph finds {g.HQ_BUILDING} with neighbours of the classes {', '.join(classes)}.")
+    classes = g.wait_until(f"{g.DEMO_BUILDING} in the MCP service", found)
+    g.log(f"MCP: query_graph finds {g.DEMO_BUILDING} with neighbours of the classes {', '.join(classes)}.")
     g.log("Connect an MCP client to http://localhost:5029/mcp, e.g. "
           "claude mcp add --transport http gaeco http://localhost:5029/mcp")
     return 0
